@@ -2,6 +2,8 @@
 
 A .NET 10 service that distributes WebSocket clients across lobbies of up to 64 members. Docker Compose runs two server replicas that share Redis and PostgreSQL.
 
+[Simulator and tests README](tests/README.md)
+
 ## Run locally
 
 Use the .NET 10 SDK and Docker with Compose. Run these commands from the repository root.
@@ -14,8 +16,6 @@ dotnet run --project src/Lobby.Simulator
 ```
 
 Each readiness endpoint returns its replica ID. The simulator connects to port `5081` by default and logs the lobby ID for each admitted user. Press Ctrl+C to stop the simulator, then run `docker compose down` to stop the stack.
-
-See the [simulator and test guide](tests/README.md) for settings, Docker-based simulation, and the two-replica integration suite.
 
 ## Architecture and flow
 

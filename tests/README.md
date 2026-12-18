@@ -1,10 +1,10 @@
 # Simulator and tests
 
-Run all commands from the repository root with the .NET 10 SDK and Docker Compose.
+Run all commands from the repository root with the .NET 10 SDK and Docker Compose. [Main README and startup instructions](../README.md#run-locally)
 
 ## Manual simulation
 
-Start the application using the [local run instructions](../README.md#run-locally). Edit [the simulator settings](../src/Lobby.Simulator/appsettings.json) to choose the workload.
+Start the application, then edit the simulator settings to choose the workload. [appsettings.json](../src/Lobby.Simulator/appsettings.json)
 
 | Setting | Default | Controls |
 |---|---:|---|
