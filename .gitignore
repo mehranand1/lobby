@@ -1,0 +1,7 @@
+bin/
+obj/
+TestResults/
+.dotnet-cli/
+.vs/
+*.csproj.user
+.env

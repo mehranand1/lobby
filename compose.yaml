@@ -1,0 +1,102 @@
+name: lobby
+
+x-redis-health: &redis-health
+  test: ["CMD", "redis-cli", "ping"]
+  interval: 2s
+  timeout: 2s
+  retries: 30
+
+x-lock-node: &lock-node
+  image: redis:8.8.0
+  command: ["redis-server", "--appendonly", "yes", "--appendfsync", "always"]
+  healthcheck: *redis-health
+
+x-server: &server
+  image: lobby-server:local
+  build:
+    context: .
+    target: server
+  environment:
+    ASPNETCORE_HTTP_PORTS: 8080
+    Lobby__Pool: ${LOBBY_POOL:-main}
+    Lobby__Redis: redis:6379
+    Lobby__LockNodes__0: lock-a:6379
+    Lobby__LockNodes__1: lock-b:6379
+    Lobby__LockNodes__2: lock-c:6379
+    Lobby__PostgreSql: Host=postgres;Database=lobby;Username=lobby;Password=lobby
+  depends_on:
+    postgres:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+    lock-a:
+      condition: service_healthy
+    lock-b:
+      condition: service_healthy
+    lock-c:
+      condition: service_healthy
+
+services:
+  server-a:
+    <<: *server
+    ports:
+      - "127.0.0.1:${LOBBY_SERVER_A_PORT:-5081}:8080"
+  server-b:
+    <<: *server
+    ports:
+      - "127.0.0.1:${LOBBY_SERVER_B_PORT:-5082}:8080"
+  simulator:
+    image: lobby-simulator:local
+    build:
+      context: .
+      target: simulator
+    profiles: [simulation]
+    environment:
+      LOBBY_SIMULATOR_SERVER_URL: ${LOBBY_SIMULATOR_SERVER_URL:-http://server-a:8080}
+    volumes:
+      - ./src/Lobby.Simulator/appsettings.json:/app/appsettings.json:ro
+    depends_on:
+      - server-a
+
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: lobby
+      POSTGRES_USER: lobby
+      POSTGRES_PASSWORD: lobby
+    ports:
+      - "127.0.0.1:${LOBBY_PG_PORT:-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "lobby", "-d", "lobby"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+  redis:
+    image: redis:8.8.0
+    command: ["redis-server", "--appendonly", "yes", "--notify-keyspace-events", "Th"]
+    ports:
+      - "127.0.0.1:${LOBBY_REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck: *redis-health
+  lock-a:
+    <<: *lock-node
+    volumes:
+      - lock-a-data:/data
+  lock-b:
+    <<: *lock-node
+    volumes:
+      - lock-b-data:/data
+  lock-c:
+    <<: *lock-node
+    volumes:
+      - lock-c-data:/data
+
+volumes:
+  postgres-data:
+  redis-data:
+  lock-a-data:
+  lock-b-data:
+  lock-c-data:
