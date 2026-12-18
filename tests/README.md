@@ -39,6 +39,19 @@ This Docker command targets `server-a:8080` inside the Compose network.
 docker compose --profile simulation run --build --rm -e LOBBY_SIMULATOR_SERVER_URL=http://server-a:8080 simulator
 ```
 
+## Simulator summary
+
+The simulator prints a summary after `RunDurationSeconds` elapses or after a graceful stop, such as Ctrl+C. Each simulator process reports its own run.
+
+| Metric | How it is counted |
+|---|---|
+| Total users | Configured simulated users. |
+| Successful and failed joins | Acknowledged and failed admission attempts, including reconnects. A shutdown cancellation is excluded. |
+| Joins per second | Successful joins divided by elapsed simulator run time. |
+| p50 / p95 / p99 join latency | Time from connection start to acknowledgment for successful joins, in milliseconds. Time waiting for a concurrency slot is excluded. |
+| Heartbeat failures | Heartbeat calls that time out, fail on the transport, or are rejected. Session replacements and shutdown cancellations are excluded. |
+| Lobby capacity | Checks the server-reported occupancy at each acknowledged admission. The result is `Unknown` when occupancy is missing and no violation was observed. |
+
 ## Automated tests
 
 Run the unit tests directly.

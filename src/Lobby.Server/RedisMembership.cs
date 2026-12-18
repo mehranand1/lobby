@@ -11,7 +11,11 @@ public sealed record LobbySession(long LobbyId, string Value);
 /// <summary>Describes the outcome of a successful lobby admission.</summary>
 /// <param name="Session">The admitted connection's lease.</param>
 /// <param name="NeedsStandby">Whether the assigned lobby is the newest lobby and has reached the standby threshold.</param>
-public sealed record Admission(LobbySession Session, bool NeedsStandby);
+public sealed record Admission(LobbySession Session, bool NeedsStandby)
+{
+    /// <summary>The live member count immediately after the atomic admission.</summary>
+    public int Occupancy { get; init; }
+}
 
 public sealed class RedisMembership(IConnectionMultiplexer redis, LobbyOptions options)
 {
@@ -25,7 +29,7 @@ public sealed class RedisMembership(IConnectionMultiplexer redis, LobbyOptions o
     /// <summary>Atomically claims a seat in the oldest available lobby or replaces the user's live lease in place.</summary>
     /// <param name="userId">The stable user ID shared across reconnects.</param>
     /// <param name="connectionId">The SignalR ID of the new connection.</param>
-    /// <returns>The assigned lease and standby hint, or <see langword="null"/> when no seat is available.</returns>
+    /// <returns>The assigned lease, standby hint, and committed occupancy, or <see langword="null"/> when no seat is available.</returns>
     public async Task<Admission?> JoinAsync(string userId, string connectionId)
     {
         var result = await ExecuteAsync("join", userId, connectionId, options.ReplicaId,
@@ -36,7 +40,10 @@ public sealed class RedisMembership(IConnectionMultiplexer redis, LobbyOptions o
         }
 
         var fields = (RedisResult[])result!;
-        return new Admission(new LobbySession((long)fields[0], (string)fields[1]!), (int)fields[2] == 1);
+        return new Admission(new LobbySession((long)fields[0], (string)fields[1]!), (int)fields[2] == 1)
+        {
+            Occupancy = (int)fields[3]
+        };
     }
 
     /// <summary>Renews the lease if the user still owns the exact session and its membership has not expired.</summary>

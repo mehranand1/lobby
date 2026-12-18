@@ -1,11 +1,20 @@
+using System.Diagnostics;
+
 namespace Lobby.Simulator;
 
 public sealed class SimulatedUser(
     string userId,
     Func<Uri> selectServer,
     SemaphoreSlim joinSlots,
-    Action<string> log)
+    Action<string> log,
+    SimulatorRunMetrics? metrics)
 {
+    /// <summary>Creates a worker for callers that only need per-user logs.</summary>
+    public SimulatedUser(string userId, Func<Uri> selectServer, SemaphoreSlim joinSlots, Action<string> log)
+        : this(userId, selectServer, joinSlots, log, null)
+    {
+    }
+
     /// <summary>
     /// Runs one simulated user and reconnects with the same user ID after a failed join or lost lease.
     /// Shares the admission concurrency limit with other users and stops on session replacement or cancellation.
@@ -15,7 +24,7 @@ public sealed class SimulatedUser(
     {
         while (!cancellationToken.IsCancellationRequested)
         {
-            await using (var client = new LobbyClient(selectServer(), userId))
+            await using (var client = new LobbyClient(selectServer(), userId, metrics))
             {
                 try
                 {
@@ -23,7 +32,14 @@ public sealed class SimulatedUser(
                     JoinedLobby joined;
                     try
                     {
+                        var started = Stopwatch.GetTimestamp();
                         joined = await client.ConnectAsync(cancellationToken);
+                        metrics?.RecordJoin(Stopwatch.GetElapsedTime(started), joined.Occupancy);
+                    }
+                    catch (Exception) when (!cancellationToken.IsCancellationRequested)
+                    {
+                        metrics?.RecordFailedJoin();
+                        throw;
                     }
                     finally
                     {

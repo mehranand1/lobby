@@ -80,7 +80,7 @@ if operation == 'needs-standby' then
 end
 
 -- Preserve an existing user's seat on replacement. Otherwise claim the first live vacancy in lobby order.
--- Return the lobby ID, lease value, and standby hint, or nil when the pool has no vacancy.
+-- Return the lobby ID, lease value, standby hint, and committed occupancy, or nil when the pool has no vacancy.
 if operation == 'join' then
     local user, connection, replica, ttl = ARGV[3], ARGV[4], ARGV[5], ARGV[6]
     local capacity, standby_threshold = tonumber(ARGV[7]), tonumber(ARGV[8])
@@ -126,7 +126,7 @@ if operation == 'join' then
         redis.call('PUBLISH', kick, 'replaced|' .. previous)
     end
     local newest = redis.call('ZRANGE', order, -1, -1)[1]
-    return {lobby, session, (lobby == newest and count >= standby_threshold) and 1 or 0}
+    return {lobby, session, (lobby == newest and count >= standby_threshold) and 1 or 0, count}
 end
 
 if operation == 'heartbeat' then

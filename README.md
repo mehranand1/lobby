@@ -15,7 +15,7 @@ Invoke-RestMethod http://localhost:5082/health/ready
 dotnet run --project src/Lobby.Simulator
 ```
 
-Each readiness endpoint returns its replica ID. The simulator connects to port `5081` by default and logs the lobby ID for each admitted user. Press Ctrl+C to stop the simulator, then run `docker compose down` to stop the stack.
+Each readiness endpoint returns its replica ID. The simulator connects to port `5081` by default and logs the lobby ID for each admitted user. Press Ctrl+C to stop the simulator and see the run summary, then run `docker compose down` to stop the stack. [How to read the simulator summary](tests/README.md#simulator-summary)
 
 ## Architecture and flow
 
@@ -40,4 +40,4 @@ The latest local load test used two Docker server replicas and up to 256 joins i
 | Peak lobby size | 64 |
 | Admissions over the 64-user limit | 0 |
 
-The run finished with 156 full lobbies and one lobby with 16 users. The latest full automated suite passed 19 unit tests and 6 integration tests. [Test commands](tests/README.md#automated-tests)
+The run finished with 156 full lobbies and one lobby with 16 users. Verification for that benchmark also passed 19 unit tests and 6 integration tests. [Test commands](tests/README.md#automated-tests)

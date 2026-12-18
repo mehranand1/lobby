@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using Lobby.Simulator;
 
@@ -12,6 +14,7 @@ options.ServerUrl = Environment.GetEnvironmentVariable("LOBBY_SIMULATOR_SERVER_U
 var server = options.Validate();
 
 using var stop = new CancellationTokenSource();
+var elapsed = Stopwatch.StartNew();
 if (options.RunDurationSeconds is int seconds)
 {
     stop.CancelAfter(TimeSpan.FromSeconds(seconds));
@@ -22,14 +25,24 @@ Console.CancelKeyPress += (_, eventArgs) =>
     stop.Cancel();
 };
 
+using var terminate = OperatingSystem.IsWindows() ? null : PosixSignalRegistration.Create(PosixSignal.SIGTERM, context =>
+{
+    context.Cancel = true;
+    stop.Cancel();
+});
 using var joinSlots = new SemaphoreSlim(options.ConcurrentJoinRequests);
+var metrics = new SimulatorRunMetrics();
 var run = Guid.NewGuid().ToString("N");
 var users = Enumerable.Range(1, options.TotalUsers).Select(index =>
-    new SimulatedUser($"sim-{run}-{index}", () => server, joinSlots, Console.WriteLine).RunAsync(stop.Token));
+    new SimulatedUser($"sim-{run}-{index}", () => server, joinSlots, Console.WriteLine, metrics).RunAsync(stop.Token));
 try
 {
     await Task.WhenAll(users);
 }
 catch (OperationCanceledException) when (stop.IsCancellationRequested)
 {
+}
+finally
+{
+    metrics.WriteSummary(Console.Out, options.TotalUsers, elapsed.Elapsed);
 }

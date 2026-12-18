@@ -2,13 +2,17 @@ using Microsoft.AspNetCore.SignalR;
 
 namespace Lobby.Server;
 
-public sealed record JoinedLobby(long LobbyId, string Message);
+public sealed record JoinedLobby(long LobbyId, string Message)
+{
+    /// <summary>The lobby's live member count at admission.</summary>
+    public int Occupancy { get; init; }
+}
 public sealed record HeartbeatReply(bool Accepted, string? Reason = null);
 
 public interface ILobbyClient
 {
     /// <summary>Confirms admission to a lobby after the membership lease has been recorded.</summary>
-    /// <param name="joined">The assigned lobby and its confirmation message.</param>
+    /// <param name="joined">The assigned lobby, its confirmation message, and its occupancy at admission.</param>
     Task Joined(JoinedLobby joined);
 
     /// <summary>Notifies the client that another connection has taken over its session.</summary>
@@ -57,7 +61,10 @@ public sealed class LobbyHub(
             }
             cancellationToken.ThrowIfCancellationRequested();
             var lobby = admission.Session.LobbyId;
-            await Clients.Caller.Joined(new JoinedLobby(lobby, $"You have joined the lobby with ID {lobby}"));
+            await Clients.Caller.Joined(new JoinedLobby(lobby, $"You have joined the lobby with ID {lobby}")
+            {
+                Occupancy = admission.Occupancy
+            });
         }
         catch
         {

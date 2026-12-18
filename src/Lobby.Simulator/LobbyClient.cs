@@ -3,7 +3,11 @@ using Microsoft.AspNetCore.SignalR.Client;
 
 namespace Lobby.Simulator;
 
-public sealed record JoinedLobby(long LobbyId, string Message);
+public sealed record JoinedLobby(long LobbyId, string Message)
+{
+    /// <summary>The server's live member count at admission, when supplied.</summary>
+    public int? Occupancy { get; init; }
+}
 public sealed record HeartbeatReply(bool Accepted, string? Reason);
 
 public sealed class LobbyClient : IAsyncDisposable
@@ -12,6 +16,7 @@ public sealed class LobbyClient : IAsyncDisposable
     public static readonly TimeSpan HeartbeatTimeout = TimeSpan.FromSeconds(5);
 
     private readonly HubConnection _connection;
+    private readonly SimulatorRunMetrics? _metrics;
     private readonly TaskCompletionSource<JoinedLobby> _joined = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource<Exception?> _closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource _replaced = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -19,8 +24,13 @@ public sealed class LobbyClient : IAsyncDisposable
     /// <summary>Prepares a WebSocket connection and subscribes to admission and replacement messages.</summary>
     /// <param name="server">The base HTTP or HTTPS address of a lobby server.</param>
     /// <param name="userId">The stable user ID to present when connecting.</param>
-    public LobbyClient(Uri server, string userId)
+    public LobbyClient(Uri server, string userId) : this(server, userId, null)
     {
+    }
+
+    internal LobbyClient(Uri server, string userId, SimulatorRunMetrics? metrics)
+    {
+        _metrics = metrics;
         var uri = new UriBuilder(new Uri(server, "/lobby")) { Query = $"userId={Uri.EscapeDataString(userId)}" };
         _connection = new HubConnectionBuilder().WithUrl(uri.Uri, options =>
         {
@@ -69,9 +79,11 @@ public sealed class LobbyClient : IAsyncDisposable
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(HeartbeatTimeout);
+        var accepted = false;
         try
         {
             var reply = await _connection.InvokeAsync<HeartbeatReply>("Heartbeat", deadline.Token);
+            accepted = reply.Accepted;
             if (reply.Reason == "replaced")
             {
                 _replaced.TrySetResult();
@@ -81,6 +93,13 @@ public sealed class LobbyClient : IAsyncDisposable
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             throw new TimeoutException("Heartbeat response timed out after 5 seconds.");
+        }
+        finally
+        {
+            if (!accepted && !WasReplaced && !cancellationToken.IsCancellationRequested)
+            {
+                _metrics?.RecordHeartbeatFailure();
+            }
         }
     }
 

@@ -46,6 +46,7 @@ public sealed class TwoReplicaTests(IntegrationStack stack) : IClassFixture<Inte
 
                 var threshold = await Join(33).WaitAsync(TimeSpan.FromSeconds(5), token);
                 Assert.Equal(oldest, threshold.Joined.LobbyId);
+                Assert.Equal(33, threshold.Joined.Occupancy);
                 Assert.True((await threshold.Client.HeartbeatAsync(token)).Accepted);
             }
             await IntegrationStack.EventuallyAsync(async () => (await stack.ActiveLobbiesAsync(token)).Length > 1, token);
@@ -56,6 +57,7 @@ public sealed class TwoReplicaTests(IntegrationStack stack) : IClassFixture<Inte
             Assert.All(remaining, result => Assert.Equal(oldest, result.Joined.LobbyId));
             var overflow = await Join(65);
             Assert.Equal(standby, overflow.Joined.LobbyId);
+            Assert.Equal(1, overflow.Joined.Occupancy);
             Assert.Equal(64d, await ScoreAsync(oldest));
             Assert.Equal(1d, await ScoreAsync(standby));
             Assert.NotNull(await stack.Redis.SortedSetScoreAsync($"{stack.Prefix}:full-until", oldest));
@@ -186,6 +188,7 @@ public sealed class TwoReplicaTests(IntegrationStack stack) : IClassFixture<Inte
         var joins = 0;
         var clock = new Stopwatch();
         var user = User("heartbeat");
+        var metrics = new SimulatorRunMetrics();
         var worker = new SimulatedUser(user, () => Interlocked.Increment(ref attempts) == 1 ? relay.Address : stack.ServerB,
             gate, message =>
             {
@@ -206,7 +209,7 @@ public sealed class TwoReplicaTests(IntegrationStack stack) : IClassFixture<Inte
                 {
                     heartbeatTimeout.TrySetResult(clock.Elapsed);
                 }
-            });
+            }, metrics);
 
         var running = worker.RunAsync(workerStop.Token);
         try
@@ -238,6 +241,11 @@ public sealed class TwoReplicaTests(IntegrationStack stack) : IClassFixture<Inte
             }
         }
         await IntegrationStack.EventuallyAsync(async () => (await SessionAsync(user)).Length == 0, timeout.Token);
+        using var summary = new StringWriter();
+        metrics.WriteSummary(summary, totalUsers: 1, clock.Elapsed);
+        Assert.Contains("Successful joins: 2", summary.ToString());
+        Assert.Contains("Failed joins: 0", summary.ToString());
+        Assert.Contains("Heartbeat failures: 1", summary.ToString());
     }
 
     [DockerFact]
